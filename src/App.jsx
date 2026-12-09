@@ -63,7 +63,7 @@ export default function App() {
         setStrokes(project.strokes);
         setProjectName(project.name || 'Untitled lettering');
         setGradient(project.gradient || initialGradient);
-        setEffects(project.effects || initialEffects);
+        setEffects(project.effects ? { ...project.effects, outline: { ...project.effects.outline, enabled: false } } : initialEffects);
         setNotice('Recovered your last locally saved project.');
       }
     } catch {
