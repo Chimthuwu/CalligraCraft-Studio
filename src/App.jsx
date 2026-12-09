@@ -36,6 +36,7 @@ function RangeControl({ label, value, min, max, suffix = '', onChange }) {
 
 export default function App() {
   const canvasRef = useRef(null);
+  const projectInputRef = useRef(null);
   const [strokes, setStrokes] = useState([]);
   const [past, setPast] = useState([]);
   const [future, setFuture] = useState([]);
@@ -86,10 +87,73 @@ export default function App() {
     setFuture((items) => items.slice(0, -1));
   }, [future, strokes]);
 
-  const saveProject = () => {
-    const project = { version: 1, name: projectName, strokes, gradient, effects, savedAt: new Date().toISOString() };
-    localStorage.setItem(PROJECT_KEY, JSON.stringify(project));
-    setNotice('Project saved locally in this browser.');
+  const getProjectData = () => ({
+    version: 1,
+    name: projectName,
+    strokes,
+    gradient,
+    effects,
+    savedAt: new Date().toISOString(),
+  });
+
+  const safeFileName = (value, fallback) =>
+    value.trim().replace(/[^a-z0-9-_]+/gi, '-').toLowerCase() || fallback;
+
+  const saveProject = async () => {
+    try {
+      const project = getProjectData();
+      const serialized = JSON.stringify(project, null, 2);
+      if (window.calligraDesktop) {
+        const result = await window.calligraDesktop.saveProject(
+          serialized,
+          `${safeFileName(projectName, 'calligra-project')}.calligra.json`,
+        );
+        setNotice(result.canceled ? 'Save cancelled.' : `Project saved: ${result.filePath}`);
+      } else {
+        localStorage.setItem(PROJECT_KEY, serialized);
+        setNotice('Project saved locally in this browser.');
+      }
+    } catch (error) {
+      setNotice(error.message || 'Project could not be saved.');
+    }
+  };
+
+  const applyProjectContent = (serialized) => {
+    const project = JSON.parse(serialized);
+    if (project?.version !== 1 || !Array.isArray(project.strokes)) {
+      throw new Error('This is not a supported CalligraCraft project.');
+    }
+    setStrokes(project.strokes);
+    setProjectName(project.name || 'Untitled lettering');
+    setGradient(project.gradient || initialGradient);
+    setEffects(project.effects || initialEffects);
+    setPast([]);
+    setFuture([]);
+    setNotice('Project opened successfully.');
+  };
+
+  const openProject = async () => {
+    if (!window.calligraDesktop) {
+      projectInputRef.current?.click();
+      return;
+    }
+    try {
+      const result = await window.calligraDesktop.openProject();
+      if (!result.canceled) applyProjectContent(result.content);
+    } catch (error) {
+      setNotice(error.message || 'Project could not be opened.');
+    }
+  };
+
+  const handleProjectFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      applyProjectContent(await file.text());
+    } catch (error) {
+      setNotice(error.message || 'Project file could not be read.');
+    }
   };
 
   const downloadProject = () => {
@@ -106,13 +170,25 @@ export default function App() {
   const handleExport = async () => {
     try {
       const blob = await exportPng(canvasRef.current);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${projectName.trim().replace(/[^a-z0-9-_]+/gi, '-').toLowerCase() || 'calligra-artwork'}.png`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setNotice('Transparent PNG exported at 1600 × 1200.');
+      const filename = `${safeFileName(projectName, 'calligra-artwork')}.png`;
+      if (window.calligraDesktop) {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Could not prepare PNG export.'));
+          reader.readAsDataURL(blob);
+        });
+        const result = await window.calligraDesktop.exportPng(dataUrl, filename);
+        setNotice(result.canceled ? 'PNG export cancelled.' : `PNG exported: ${result.filePath}`);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.click();
+        URL.revokeObjectURL(url);
+        setNotice('Transparent PNG exported at 1600 × 1200.');
+      }
     } catch (error) {
       setNotice(error.message || 'PNG export failed.');
     }
@@ -134,7 +210,10 @@ export default function App() {
     const onKeyDown = (event) => {
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
+        event.preventDefault();
+        openProject();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
         if (event.shiftKey) redo(); else undo();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
@@ -148,6 +227,13 @@ export default function App() {
 
   return (
     <main className="app-shell">
+      <input
+        ref={projectInputRef}
+        type="file"
+        accept=".json,.calligra.json,application/json"
+        hidden
+        onChange={handleProjectFile}
+      />
       <header className="topbar">
         <div className="brand-lockup">
           <div className="brand-mark"><span>C</span><i /></div>
@@ -161,6 +247,7 @@ export default function App() {
           <button className="icon-button" title="Undo (Ctrl+Z)" onClick={undo} disabled={!past.length}><Icon name="undo" /></button>
           <button className="icon-button" title="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!future.length}><Icon name="redo" /></button>
           <span className="top-divider" />
+          <button className="secondary-button" onClick={openProject}>Open</button>
           <button className="secondary-button" onClick={saveProject}><Icon name="save" /> Save</button>
           <button className="primary-button" onClick={handleExport}><Icon name="download" /> Export PNG</button>
         </div>
