@@ -54,6 +54,8 @@ export default function App() {
   const [notice, setNotice] = useState('All changes stay in this browser until exported.');
   const [projectName, setProjectName] = useState('Untitled lettering');
   const [showInspector, setShowInspector] = useState(true);
+  const [inspectorOffset, setInspectorOffset] = useState({ x: 0, y: 0 });
+  const inspectorDrag = useRef(null);
 
   useEffect(() => {
     try {
@@ -242,10 +244,24 @@ export default function App() {
   };
 
   useEffect(() => {
+    const onPointerMove = (event) => {
+      if (!inspectorDrag.current) return;
+      setInspectorOffset({ x: inspectorDrag.current.offsetX + event.clientX - inspectorDrag.current.startX, y: inspectorDrag.current.offsetY + event.clientY - inspectorDrag.current.startY });
+    };
+    const onPointerUp = () => { inspectorDrag.current = null; };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    return () => { window.removeEventListener('pointermove', onPointerMove); window.removeEventListener('pointerup', onPointerUp); };
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event) => {
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {
+        event.preventDefault();
+        setShowInspector((visible) => !visible);
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
         event.preventDefault();
         openProject();
       } else if (!event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'b') {
@@ -329,8 +345,11 @@ export default function App() {
           </footer>
         </section>
 
-        {showInspector && <aside className="inspector">
-          <div className="inspector-heading"><span>ADJUSTMENTS</span><button className="panel-close" onClick={() => setShowInspector(false)} aria-label="Close adjustments">×</button></div>
+        {showInspector && <aside className="inspector" style={{ transform: `translate(${inspectorOffset.x}px, ${inspectorOffset.y}px)` }}>
+          <div className="inspector-heading" onPointerDown={(event) => {
+            if (event.target.closest('button')) return;
+            inspectorDrag.current = { startX: event.clientX, startY: event.clientY, offsetX: inspectorOffset.x, offsetY: inspectorOffset.y };
+          }}><span>ADJUSTMENTS <small className="drag-hint">/ DRAG TO MOVE</small></span><button className="panel-close" onClick={() => setShowInspector(false)} aria-label="Close adjustments">×</button></div>
           <section className="panel-section">
             <div className="section-heading"><span>CHISEL MARKER</span><span className="section-number">A</span></div>
             <div className="marker-preview">
