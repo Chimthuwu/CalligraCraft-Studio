@@ -28,7 +28,7 @@ function colourAt(stops, progress) {
   return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * mix).toString(16).padStart(2, '0')).join('');
 }
 
-function stampPath(ctx, stroke, pathGradientStops = null) {
+function stampPath(ctx, stroke, pathGradientStops = null, nibGradientStops = null) {
   const points = stroke.points || [];
   if (!points.length) return;
 
@@ -47,6 +47,12 @@ function stampPath(ctx, stroke, pathGradientStops = null) {
     ctx.rotate(angle);
     ctx.globalAlpha = Math.max(0, Math.min(1, opacity)) * Math.min(1, pressure);
     if (pathGradientStops) ctx.fillStyle = colourAt(pathGradientStops, progress);
+    else if (nibGradientStops) {
+      const half = (nibThickness * pressure) / 2;
+      const nibGradient = ctx.createLinearGradient(0, -half, 0, half);
+      nibGradientStops.forEach((stop, index) => nibGradient.addColorStop(Math.max(0, Math.min(1, stop.position ?? index / Math.max(1, nibGradientStops.length - 1))), stop.color || '#fff'));
+      ctx.fillStyle = nibGradient;
+    }
     ctx.fillRect(-((nibLength * pressure) / 2), -((nibThickness * pressure) / 2), nibLength * pressure, nibThickness * pressure);
     ctx.restore();
   };
@@ -128,9 +134,10 @@ function makeStrokeLayer(stroke, reusableLayer = null) {
   const ctx = layer.getContext('2d');
   ctx.clearRect(0, 0, DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
   const pathStops = stroke.gradient?.enabled && stroke.gradient.type === 'stroke' ? (stroke.gradient.stops || null) : null;
-  stampPath(ctx, stroke, pathStops);
+  const nibStops = stroke.gradient?.enabled && stroke.gradient.type === 'nib' ? (stroke.gradient.stops || null) : null;
+  stampPath(ctx, stroke, pathStops, nibStops);
 
-  if (stroke.tool !== 'eraser' && !pathStops) {
+  if (stroke.tool !== 'eraser' && !pathStops && !nibStops) {
     ctx.save();
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = makeGradient(ctx, stroke);
