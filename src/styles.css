@@ -114,7 +114,12 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
 .colour-stop { height: 29px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid #252e31; color: #758287; font: 8px var(--mono); }
 .colour-stop input[type="color"], .outline-colour input[type="color"] { width: 19px; height: 18px; padding: 0; border: 1px solid #536065; background: transparent; cursor: pointer; }
 .colour-stop input[type="color"]::-webkit-color-swatch-wrapper, .outline-colour input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
-.colour-stop code { margin-left: auto; color: #aab5b7; font: 9px var(--mono); }
+.colour-stop code { min-width: 31px; margin-left: auto; color: #aab5b7; font: 9px var(--mono); text-align: right; }
+.colour-stop .stop-position { width: 54px; min-width: 54px; flex: 0 0 54px; height: 3px; }
+.stop-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 9px; }
+.stop-actions button { padding: 5px 7px; border: 1px solid #354044; background: #1b2225; color: #9eabad; font-size: 8px; cursor: pointer; }
+.stop-actions button:hover:not(:disabled) { border-color: #5b827b; color: #c2d0ce; }
+.stop-actions button:disabled { opacity: .35; cursor: default; }
 .preset-label { margin-top: 14px; color: #748186; font-size: 8px; }
 .preset-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-top: 8px; }
 .preset-button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px; border: 1px solid #303a3e; background: #1b2225; cursor: pointer; }
