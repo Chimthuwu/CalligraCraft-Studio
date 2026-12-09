@@ -13,7 +13,22 @@ function boundsFor(points) {
   }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
 }
 
-function stampPath(ctx, stroke) {
+function colourAt(stops, progress) {
+  const ordered = [...stops].sort((a, b) => a.position - b.position);
+  const t = Math.max(0, Math.min(1, progress));
+  let left = ordered[0];
+  let right = ordered[ordered.length - 1];
+  for (let i = 1; i < ordered.length; i += 1) {
+    if (t <= ordered[i].position) { left = ordered[i - 1]; right = ordered[i]; break; }
+  }
+  const span = right.position - left.position;
+  const mix = span <= 0 ? 0 : Math.max(0, Math.min(1, (t - left.position) / span));
+  const a = left.color.match(/[a-f0-9]{2}/gi)?.map((v) => parseInt(v, 16)) || [0, 0, 0];
+  const b = right.color.match(/[a-f0-9]{2}/gi)?.map((v) => parseInt(v, 16)) || a;
+  return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * mix).toString(16).padStart(2, '0')).join('');
+}
+
+function stampPath(ctx, stroke, pathGradientStops = null) {
   const points = stroke.points || [];
   if (!points.length) return;
 
@@ -25,35 +40,36 @@ function stampPath(ctx, stroke) {
   const nibThickness = Math.max(2, size * 0.34);
   const spacing = Math.max(1.8, size * 0.11);
 
-  const stamp = (point) => {
+  const stamp = (point, progress = 0) => {
     const pressure = Math.max(0.15, Math.min(1.5, point.pressure || 1));
     ctx.save();
     ctx.translate(point.x, point.y);
     ctx.rotate(angle);
     ctx.globalAlpha = Math.max(0, Math.min(1, opacity)) * Math.min(1, pressure);
+    if (pathGradientStops) ctx.fillStyle = colourAt(pathGradientStops, progress);
     ctx.fillRect(-((nibLength * pressure) / 2), -((nibThickness * pressure) / 2), nibLength * pressure, nibThickness * pressure);
     ctx.restore();
   };
 
-  ctx.fillStyle = '#fff';
+  if (!pathGradientStops) ctx.fillStyle = '#fff';
   if (points.length === 1) {
-    stamp(points[0]);
+    stamp(points[0], 0);
     return;
   }
 
+  const segmentLengths = points.slice(1).map((point, i) => Math.hypot(point.x - points[i].x, point.y - points[i].y));
+  const totalLength = segmentLengths.reduce((sum, length) => sum + length, 0);
+  let traversed = 0;
   for (let i = 1; i < points.length; i += 1) {
     const a = points[i - 1];
     const b = points[i];
-    const distance = Math.hypot(b.x - a.x, b.y - a.y);
+    const distance = segmentLengths[i - 1];
     const steps = Math.max(1, Math.ceil(distance / spacing));
     for (let s = i === 1 ? 0 : 1; s <= steps; s += 1) {
       const t = s / steps;
-      stamp({
-        x: a.x + (b.x - a.x) * t,
-        y: a.y + (b.y - a.y) * t,
-        pressure: (a.pressure || 1) + ((b.pressure || 1) - (a.pressure || 1)) * t,
-      });
+      stamp({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, pressure: (a.pressure || 1) + ((b.pressure || 1) - (a.pressure || 1)) * t }, totalLength > 0 ? (traversed + distance * t) / totalLength : 0);
     }
+    traversed += distance;
   }
 }
 
@@ -111,9 +127,10 @@ function makeStrokeLayer(stroke, reusableLayer = null) {
   layer.height = DOCUMENT_HEIGHT;
   const ctx = layer.getContext('2d');
   ctx.clearRect(0, 0, DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
-  stampPath(ctx, stroke);
+  const pathStops = stroke.gradient?.enabled && stroke.gradient.type === 'stroke' ? (stroke.gradient.stops || null) : null;
+  stampPath(ctx, stroke, pathStops);
 
-  if (stroke.tool !== 'eraser') {
+  if (stroke.tool !== 'eraser' && !pathStops) {
     ctx.save();
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = makeGradient(ctx, stroke);
