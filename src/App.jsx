@@ -12,6 +12,13 @@ const presets = [
 const initialGradient = { enabled: true, type: 'stroke', angle: 0, stops: presets[0].stops };
 const initialEffects = { outline: { enabled: true, color: '#ffffff', width: 7 } };
 
+function mixHex(left, right) {
+  const a = left.match(/[a-f0-9]{2}/gi)?.map((part) => parseInt(part, 16)) || [128, 128, 128];
+  const b = right.match(/[a-f0-9]{2}/gi)?.map((part) => parseInt(part, 16)) || [128, 128, 128];
+  const rgb = a.map((value, index) => Math.round((value + b[index]) / 2));
+  return `#${rgb.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
+
 function Icon({ name }) {
   const paths = {
     brush: <><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="m14.5 6.5 3 3"/><path d="M3 21h18"/></>,
@@ -206,6 +213,33 @@ export default function App() {
     setGradient({ enabled: true, type: preset.type, angle: 0, stops: preset.stops.map((stop) => ({ ...stop })) });
   };
 
+  const addGradientStop = () => {
+    setGradient((currentGradient) => {
+      if (currentGradient.stops.length >= 5) return currentGradient;
+      const sorted = [...currentGradient.stops].sort((a, b) => a.position - b.position);
+      let bestGap = -1;
+      let left = sorted[0];
+      let right = sorted[1];
+      for (let index = 1; index < sorted.length; index += 1) {
+        const gap = sorted[index].position - sorted[index - 1].position;
+        if (gap > bestGap) {
+          bestGap = gap;
+          left = sorted[index - 1];
+          right = sorted[index];
+        }
+      }
+      const position = (left.position + right.position) / 2;
+      const stop = { color: mixHex(left.color, right.color), position };
+      return { ...currentGradient, stops: [...sorted, stop].sort((a, b) => a.position - b.position) };
+    });
+  };
+
+  const removeGradientStop = () => {
+    setGradient((currentGradient) => currentGradient.stops.length <= 2
+      ? currentGradient
+      : { ...currentGradient, stops: currentGradient.stops.slice(0, -1) });
+  };
+
   useEffect(() => {
     const onKeyDown = (event) => {
       const target = event.target;
@@ -213,6 +247,10 @@ export default function App() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
         event.preventDefault();
         openProject();
+      } else if (!event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'b') {
+        setActiveTool('brush');
+      } else if (!event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'e') {
+        setActiveTool('eraser');
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
         if (event.shiftKey) redo(); else undo();
@@ -291,7 +329,19 @@ export default function App() {
           <div className="inspector-heading"><span>ADJUSTMENTS</span><span className="panel-index">02</span></div>
           <section className="panel-section">
             <div className="section-heading"><span>CHISEL MARKER</span><span className="section-number">A</span></div>
-            <div className="marker-preview"><div className="marker-tip" /><span>FLAT NIB / ANGLED EDGE</span></div>
+            <div className="marker-preview">
+              <div
+                className="marker-tip"
+                style={{
+                  width: `${Math.max(16, Math.min(65, brush.size))}px`,
+                  transform: `rotate(-${brush.angle}deg)`,
+                  background: gradient.enabled
+                    ? `linear-gradient(90deg, ${gradient.stops.map((stop) => stop.color).join(', ')})`
+                    : '#52d8c1',
+                }}
+              />
+              <span>FLAT NIB / ANGLED EDGE</span>
+            </div>
             <RangeControl label="Nib width" value={brush.size} min={4} max={110} suffix=" px" onChange={(size) => setBrush((b) => ({ ...b, size }))} />
             <RangeControl label="Nib angle" value={brush.angle} min={0} max={180} suffix="°" onChange={(angle) => setBrush((b) => ({ ...b, angle }))} />
             <RangeControl label="Opacity" value={brush.opacity} min={10} max={100} suffix="%" onChange={(opacity) => setBrush((b) => ({ ...b, opacity }))} />
@@ -308,12 +358,25 @@ export default function App() {
             {gradient.type === 'canvas' && <RangeControl label="Gradient angle" value={gradient.angle} min={0} max={360} suffix="°" onChange={(angle) => setGradient((g) => ({ ...g, angle }))} />}
             <div className="colour-stop-list">
               {gradient.stops.map((stop, index) => (
-                <label className="colour-stop" key={index}>
+                <div className="colour-stop" key={index}>
                   <span>STOP 0{index + 1}</span>
-                  <input type="color" value={stop.color} onChange={(event) => setGradient((g) => ({ ...g, stops: g.stops.map((s, i) => i === index ? { ...s, color: event.target.value } : s) }))} />
-                  <code>{stop.color.toUpperCase()}</code>
-                </label>
+                  <input type="color" aria-label={`Gradient stop ${index + 1} colour`} value={stop.color} onChange={(event) => setGradient((g) => ({ ...g, stops: g.stops.map((s, i) => i === index ? { ...s, color: event.target.value } : s) }))} />
+                  <input
+                    className="stop-position"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={Math.round(stop.position * 100)}
+                    aria-label={`Gradient stop ${index + 1} position`}
+                    onChange={(event) => setGradient((g) => ({ ...g, stops: g.stops.map((s, i) => i === index ? { ...s, position: Number(event.target.value) / 100 } : s) }))}
+                  />
+                  <code>{Math.round(stop.position * 100)}%</code>
+                </div>
               ))}
+            </div>
+            <div className="stop-actions">
+              <button onClick={addGradientStop} disabled={gradient.stops.length >= 5}>+ Add stop</button>
+              <button onClick={removeGradientStop} disabled={gradient.stops.length <= 2}>− Remove last</button>
             </div>
             <div className="preset-label">QUICK PRESETS</div>
             <div className="preset-list">
