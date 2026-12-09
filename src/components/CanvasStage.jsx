@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from 'react';
+import { DOCUMENT_HEIGHT, DOCUMENT_WIDTH, renderScene } from '../lib/renderer.js';
+
+export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush, gradient, effects, activeTool }) {
+  const [activeStroke, setActiveStroke] = useState(null);
+  const activePointer = useRef(null);
+
+  useEffect(() => {
+    renderScene(canvasRef.current, strokes, activeStroke, effects);
+  }, [canvasRef, strokes, activeStroke, effects]);
+
+  function pointFromEvent(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(DOCUMENT_WIDTH, ((event.clientX - rect.left) / rect.width) * DOCUMENT_WIDTH)),
+      y: Math.max(0, Math.min(DOCUMENT_HEIGHT, ((event.clientY - rect.top) / rect.height) * DOCUMENT_HEIGHT)),
+      pressure: event.pointerType === 'pen' && event.pressure > 0 ? event.pressure : 1,
+    };
+  }
+
+  function handlePointerDown(event) {
+    if (event.button !== 0 || activePointer.current !== null) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    activePointer.current = event.pointerId;
+    setActiveStroke({
+      id: `stroke-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      tool: activeTool,
+      points: [pointFromEvent(event)],
+      brush: { ...brush },
+      gradient: { ...gradient, stops: gradient.stops.map((stop) => ({ ...stop })) },
+      color: '#17191c',
+    });
+  }
+
+  function handlePointerMove(event) {
+    if (activePointer.current !== event.pointerId) return;
+    const point = pointFromEvent(event);
+    setActiveStroke((current) => current ? { ...current, points: [...current.points, point] } : current);
+  }
+
+  function finishStroke(event) {
+    if (activePointer.current !== event.pointerId) return;
+    activePointer.current = null;
+    setActiveStroke((current) => {
+      if (current?.points?.length) onCommitStroke(current);
+      return null;
+    });
+  }
+
+  return (
+    <div className="stage-frame">
+      <div className="canvas-meta">
+        <span><i className="live-dot" /> TRANSPARENT DOCUMENT</span>
+        <span>1600 × 1200 PX</span>
+      </div>
+      <div className="canvas-mat">
+        <canvas
+          ref={canvasRef}
+          width={DOCUMENT_WIDTH}
+          height={DOCUMENT_HEIGHT}
+          className={`drawing-canvas ${activeTool === 'eraser' ? 'tool-eraser' : ''}`}
+          aria-label="Drawing canvas"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishStroke}
+          onPointerCancel={finishStroke}
+          onLostPointerCapture={finishStroke}
+        />
+      </div>
+      <div className="canvas-footer">
+        <span>CHISEL MARKER ENGINE</span>
+        <span>{activeTool === 'eraser' ? 'ERASER ACTIVE' : 'READY TO DRAW'}</span>
+      </div>
+    </div>
+  );
+}
