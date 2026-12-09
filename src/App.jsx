@@ -53,6 +53,7 @@ export default function App() {
   const [effects, setEffects] = useState(initialEffects);
   const [notice, setNotice] = useState('All changes stay in this browser until exported.');
   const [projectName, setProjectName] = useState('Untitled lettering');
+  const [showInspector, setShowInspector] = useState(true);
 
   useEffect(() => {
     try {
@@ -305,7 +306,10 @@ export default function App() {
           <div className="work-toolbar">
             <div className="context-title"><span>01</span> CANVAS <b>/</b> DRAW</div>
             <div className="toolbar-hint">DRAW WITH YOUR MARKER · EFFECTS UPDATE LIVE</div>
-            <button className="text-button" onClick={downloadProject}>Download project ↗</button>
+            <div className="work-actions">
+              <button className="text-button" onClick={downloadProject}>Download project ↗</button>
+              <button className="floating-panel-toggle" onClick={() => setShowInspector((visible) => !visible)}>{showInspector ? "Hide controls" : "Show controls"} <span>⌘ J</span></button>
+            </div>
           </div>
           <div className="canvas-zone">
             <CanvasStage
@@ -325,8 +329,8 @@ export default function App() {
           </footer>
         </section>
 
-        <aside className="inspector">
-          <div className="inspector-heading"><span>ADJUSTMENTS</span><span className="panel-index">02</span></div>
+        {showInspector && <aside className="inspector">
+          <div className="inspector-heading"><span>ADJUSTMENTS</span><button className="panel-close" onClick={() => setShowInspector(false)} aria-label="Close adjustments">×</button></div>
           <section className="panel-section">
             <div className="section-heading"><span>CHISEL MARKER</span><span className="section-number">A</span></div>
             <div className="marker-preview">
@@ -398,7 +402,7 @@ export default function App() {
             <RangeControl label="Thickness" value={effects.outline.width} min={1} max={28} suffix=" px" onChange={(width) => setEffects((e) => ({ ...e, outline: { ...e.outline, width } }))} />
           </section>
           <div className="inspector-footnote">NON-DESTRUCTIVE EFFECTS<br />EDITABLE WHILE YOU DRAW</div>
-        </aside>
+        </aside>}
       </div>
     </main>
   );
