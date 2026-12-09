@@ -33,7 +33,7 @@ pnpm build:desktop:dir     # Unpacked desktop build for smoke testing
 
 ## Deploy to Cloudflare Pages
 
-Create the Cloudflare Pages project named `calligra-craft` once, then authenticate Wrangler and run:
+Cloudflare Pages project: `calligra-craft` (`https://calligra-craft.pages.dev`), connected to this GitHub repository on `main`. The project build command is `npm run build` and output directory is `dist`. For a manual deployment, authenticate Wrangler and run:
 
 ```bash
 pnpm deploy:pages
