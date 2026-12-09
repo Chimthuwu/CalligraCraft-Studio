@@ -4,6 +4,7 @@ import { DOCUMENT_HEIGHT, DOCUMENT_WIDTH, renderScene } from '../lib/renderer.js
 export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush, gradient, effects, activeTool }) {
   const [activeStroke, setActiveStroke] = useState(null);
   const activePointer = useRef(null);
+  const activeStrokeRef = useRef(null);
 
   useEffect(() => {
     renderScene(canvasRef.current, strokes, activeStroke, effects);
@@ -23,29 +24,38 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     activePointer.current = event.pointerId;
-    setActiveStroke({
+    const stroke = {
       id: `stroke-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       tool: activeTool,
       points: [pointFromEvent(event)],
       brush: { ...brush },
       gradient: { ...gradient, stops: gradient.stops.map((stop) => ({ ...stop })) },
       color: '#17191c',
-    });
+    };
+    activeStrokeRef.current = stroke;
+    setActiveStroke(stroke);
   }
 
   function handlePointerMove(event) {
     if (activePointer.current !== event.pointerId) return;
-    const point = pointFromEvent(event);
-    setActiveStroke((current) => current ? { ...current, points: [...current.points, point] } : current);
+    const current = activeStrokeRef.current;
+    if (!current) return;
+    const coalesced = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event];
+    const next = {
+      ...current,
+      points: [...current.points, ...coalesced.map(pointFromEvent)],
+    };
+    activeStrokeRef.current = next;
+    setActiveStroke(next);
   }
 
   function finishStroke(event) {
     if (activePointer.current !== event.pointerId) return;
     activePointer.current = null;
-    setActiveStroke((current) => {
-      if (current?.points?.length) onCommitStroke(current);
-      return null;
-    });
+    const completed = activeStrokeRef.current;
+    activeStrokeRef.current = null;
+    setActiveStroke(null);
+    if (completed?.points?.length) onCommitStroke(completed);
   }
 
   return (
