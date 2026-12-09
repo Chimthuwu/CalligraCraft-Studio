@@ -10,7 +10,7 @@ const presets = [
   { name: 'Ultraviolet', type: 'radial', stops: [{ color: '#f05cff', position: 0 }, { color: '#7948ff', position: 0.55 }, { color: '#16162d', position: 1 }] },
 ];
 const initialGradient = { enabled: true, type: 'stroke', angle: 0, stops: presets[0].stops };
-const initialEffects = { outline: { enabled: true, color: '#ffffff', width: 7 } };
+const initialEffects = { outline: { enabled: false, color: '#ffffff', width: 7 } };
 
 function mixHex(left, right) {
   const a = left.match(/[a-f0-9]{2}/gi)?.map((part) => parseInt(part, 16)) || [128, 128, 128];
