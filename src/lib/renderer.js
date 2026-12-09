@@ -12,9 +12,11 @@ function boundsFor(points) {
 function stampPath(ctx, stroke) {
   const points = stroke.points || [];
   if (!points.length) return;
+
   const size = stroke.brush?.size ?? 30;
   const angle = ((stroke.brush?.angle ?? 42) * Math.PI) / 180;
-  const opacity = stroke.brush?.opacity ?? 1;
+  const rawOpacity = stroke.brush?.opacity ?? 1;
+  const opacity = rawOpacity > 1 ? rawOpacity / 100 : rawOpacity;
   const nibLength = size;
   const nibThickness = Math.max(2, size * 0.34);
   const spacing = Math.max(1.8, size * 0.11);
@@ -24,7 +26,7 @@ function stampPath(ctx, stroke) {
     ctx.save();
     ctx.translate(point.x, point.y);
     ctx.rotate(angle);
-    ctx.globalAlpha = opacity * Math.min(1, pressure);
+    ctx.globalAlpha = Math.max(0, Math.min(1, opacity)) * Math.min(1, pressure);
     ctx.fillRect(-((nibLength * pressure) / 2), -((nibThickness * pressure) / 2), nibLength * pressure, nibThickness * pressure);
     ctx.restore();
   };
@@ -53,16 +55,17 @@ function stampPath(ctx, stroke) {
 
 function makeGradient(ctx, stroke) {
   const gradient = stroke.gradient || { enabled: false };
+  if (!gradient.enabled) return stroke.color || '#17191c';
+
   const stops = gradient.stops?.length ? gradient.stops : [
-    { color: stroke.color || '#141414', position: 0 },
-    { color: stroke.color || '#141414', position: 1 },
+    { color: '#17191c', position: 0 },
+    { color: '#17191c', position: 1 },
   ];
-  const type = gradient.enabled ? gradient.type : 'solid';
+  const type = gradient.type || 'stroke';
   const points = stroke.points || [];
   const b = boundsFor(points);
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
-  const angle = ((gradient.angle ?? 0) * Math.PI) / 180;
   const diagonal = Math.hypot(DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
 
   let result;
@@ -79,8 +82,9 @@ function makeGradient(ctx, stroke) {
       }
     }
     if (x1 === undefined) {
-      let direction = angle;
-      if (type === 'nib') direction += Math.PI / 2;
+      const direction = type === 'nib'
+        ? (((stroke.brush?.angle ?? 42) + 90) * Math.PI) / 180
+        : ((gradient.angle ?? 0) * Math.PI) / 180;
       const extent = type === 'nib' ? Math.max(DOCUMENT_WIDTH, DOCUMENT_HEIGHT) * 0.72 : diagonal * 0.55;
       x1 = DOCUMENT_WIDTH / 2 - Math.cos(direction) * extent;
       y1 = DOCUMENT_HEIGHT / 2 - Math.sin(direction) * extent;
@@ -103,9 +107,7 @@ function renderOneStroke(targetCtx, stroke) {
   layer.width = DOCUMENT_WIDTH;
   layer.height = DOCUMENT_HEIGHT;
   const ctx = layer.getContext('2d');
-  ctx.save();
   stampPath(ctx, stroke);
-  ctx.restore();
 
   if (stroke.tool === 'eraser') {
     targetCtx.save();
@@ -154,10 +156,8 @@ export function renderScene(canvas, strokes, activeStroke, effects) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
-  const allStrokes = activeStroke ? [...strokes, activeStroke] : strokes;
-  const inkLayer = buildInkLayer(allStrokes);
-  const outline = effects?.outline;
-  if (outline?.enabled) paintOutline(ctx, inkLayer, outline);
+  const inkLayer = buildInkLayer(activeStroke ? [...strokes, activeStroke] : strokes);
+  if (effects?.outline?.enabled) paintOutline(ctx, inkLayer, effects.outline);
   ctx.drawImage(inkLayer, 0, 0);
 }
 
