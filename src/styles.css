@@ -187,3 +187,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px sol
   .canvas-zone { padding-top: 43px; padding-bottom: 34px; }
   .panel-section { padding-top: 10px; padding-bottom: 10px; }
 }
+
+.inspector-heading { cursor: grab; user-select: none; }
+.inspector-heading:active { cursor: grabbing; }
+.drag-hint { color: #657478; font: 7px var(--mono); letter-spacing: .04em; }
