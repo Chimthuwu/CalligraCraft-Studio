@@ -11,7 +11,8 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
   }, [canvasRef, strokes, activeStroke, effects]);
 
   function pointFromEvent(event) {
-    const rect = event.currentTarget.getBoundingClientRect();
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0, pressure: 1 };
     return {
       x: Math.max(0, Math.min(DOCUMENT_WIDTH, ((event.clientX - rect.left) / rect.width) * DOCUMENT_WIDTH)),
       y: Math.max(0, Math.min(DOCUMENT_HEIGHT, ((event.clientY - rect.top) / rect.height) * DOCUMENT_HEIGHT)),
@@ -52,10 +53,17 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
   function finishStroke(event) {
     if (activePointer.current !== event.pointerId) return;
     activePointer.current = null;
-    const completed = activeStrokeRef.current;
+    let completed = activeStrokeRef.current;
     activeStrokeRef.current = null;
     setActiveStroke(null);
-    if (completed?.points?.length) onCommitStroke(completed);
+    if (completed?.points?.length) {
+      const finalPoint = pointFromEvent(event);
+      const lastPoint = completed.points[completed.points.length - 1];
+      if (Math.hypot(finalPoint.x - lastPoint.x, finalPoint.y - lastPoint.y) > 0.5) {
+        completed = { ...completed, points: [...completed.points, finalPoint] };
+      }
+      onCommitStroke(completed);
+    }
   }
 
   return (
