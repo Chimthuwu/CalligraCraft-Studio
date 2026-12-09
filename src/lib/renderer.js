@@ -105,11 +105,12 @@ function makeGradient(ctx, stroke) {
   return result;
 }
 
-function makeStrokeLayer(stroke) {
-  const layer = document.createElement('canvas');
+function makeStrokeLayer(stroke, reusableLayer = null) {
+  const layer = reusableLayer || document.createElement('canvas');
   layer.width = DOCUMENT_WIDTH;
   layer.height = DOCUMENT_HEIGHT;
   const ctx = layer.getContext('2d');
+  ctx.clearRect(0, 0, DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
   stampPath(ctx, stroke);
 
   if (stroke.tool !== 'eraser') {
@@ -122,9 +123,9 @@ function makeStrokeLayer(stroke) {
   return layer;
 }
 
-function renderOneStroke(targetCtx, stroke) {
+function renderOneStroke(targetCtx, stroke, reusableLayer) {
   if (!stroke.points?.length) return;
-  const layer = makeStrokeLayer(stroke);
+  const layer = makeStrokeLayer(stroke, reusableLayer);
   targetCtx.save();
   if (stroke.tool === 'eraser') targetCtx.globalCompositeOperation = 'destination-out';
   targetCtx.drawImage(layer, 0, 0);
@@ -136,7 +137,10 @@ function buildInkLayer(strokes) {
   layer.width = DOCUMENT_WIDTH;
   layer.height = DOCUMENT_HEIGHT;
   const ctx = layer.getContext('2d');
-  strokes.forEach((stroke) => renderOneStroke(ctx, stroke));
+  const reusableStrokeLayer = document.createElement('canvas');
+  reusableStrokeLayer.width = DOCUMENT_WIDTH;
+  reusableStrokeLayer.height = DOCUMENT_HEIGHT;
+  strokes.forEach((stroke) => renderOneStroke(ctx, stroke, reusableStrokeLayer));
   return layer;
 }
 
@@ -163,13 +167,9 @@ function effectKey(effects) {
 }
 
 function getCommittedScene(strokes, effects) {
-  let variants = sceneCache.get(strokes);
-  if (!variants) {
-    variants = new Map();
-    sceneCache.set(strokes, variants);
-  }
   const key = effectKey(effects);
-  if (variants.has(key)) return variants.get(key);
+  const cached = sceneCache.get(strokes);
+  if (cached?.key === key) return cached.scene;
 
   const inkLayer = buildInkLayer(strokes);
   const scene = document.createElement('canvas');
@@ -178,8 +178,19 @@ function getCommittedScene(strokes, effects) {
   const ctx = scene.getContext('2d');
   if (effects?.outline?.enabled) paintOutline(ctx, inkLayer, effects.outline);
   ctx.drawImage(inkLayer, 0, 0);
-  variants.set(key, scene);
+  sceneCache.set(strokes, { key, scene });
   return scene;
+}
+
+let previewLayer = null;
+
+function getPreviewLayer() {
+  if (!previewLayer) {
+    previewLayer = document.createElement('canvas');
+    previewLayer.width = DOCUMENT_WIDTH;
+    previewLayer.height = DOCUMENT_HEIGHT;
+  }
+  return previewLayer;
 }
 
 export function renderScene(canvas, strokes, activeStroke, effects) {
@@ -192,7 +203,7 @@ export function renderScene(canvas, strokes, activeStroke, effects) {
   ctx.drawImage(committedScene, 0, 0);
 
   if (!activeStroke?.points?.length) return;
-  const activeLayer = makeStrokeLayer(activeStroke);
+  const activeLayer = makeStrokeLayer(activeStroke, getPreviewLayer());
   if (activeStroke.tool === 'eraser') {
     ctx.save();
     ctx.globalCompositeOperation = 'destination-out';
