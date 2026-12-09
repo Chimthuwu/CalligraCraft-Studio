@@ -9,8 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "dev:electron": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
-    "build:desktop": "vite build && electron-builder --win nsis",
-    "build:desktop:dir": "vite build && electron-builder --dir",
+    "build:desktop": "vite build && electron-builder --win nsis --publish never",
+    "build:desktop:dir": "vite build && electron-builder --dir --publish never",
     "deploy:pages": "npm run build && wrangler pages deploy dist --project-name calligra-craft"
   },
   "dependencies": {
