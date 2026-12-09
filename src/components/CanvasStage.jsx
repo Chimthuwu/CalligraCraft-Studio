@@ -1,14 +1,58 @@
 import { useEffect, useRef, useState } from 'react';
 import { DOCUMENT_HEIGHT, DOCUMENT_WIDTH, renderScene } from '../lib/renderer.js';
 
+const MIN_ZOOM = 0.2;
+const MAX_ZOOM = 6;
+
 export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush, gradient, effects, activeTool }) {
   const [activeStroke, setActiveStroke] = useState(null);
+  const [view, setView] = useState({ zoom: 1, panX: 0, panY: 0 });
   const activePointer = useRef(null);
   const activeStrokeRef = useRef(null);
+  const viewportRef = useRef(null);
+  const viewRef = useRef(view);
 
   useEffect(() => {
     renderScene(canvasRef.current, strokes, activeStroke, effects);
   }, [canvasRef, strokes, activeStroke, effects]);
+
+  // A non-passive native listener is intentional: Chromium otherwise performs
+  // its own Ctrl+wheel page zoom before the drawing surface can handle it.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return undefined;
+
+    const handleWheel = (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+
+      const current = viewRef.current;
+      const rect = viewport.getBoundingClientRect();
+      const anchorX = event.clientX - (rect.left + rect.width / 2);
+      const anchorY = event.clientY - (rect.top + rect.height / 2);
+      const factor = Math.exp(-event.deltaY * 0.002);
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor));
+      const ratio = zoom / current.zoom;
+
+      // Keep the exact canvas point beneath the pointer stationary while zooming.
+      const nextView = {
+        zoom,
+        panX: anchorX - (anchorX - current.panX) * ratio,
+        panY: anchorY - (anchorY - current.panY) * ratio,
+      };
+      viewRef.current = nextView;
+      setView(nextView);
+    };
+
+    viewport.addEventListener('wheel', handleWheel, { passive: false });
+    return () => viewport.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  function resetZoom() {
+    const nextView = { zoom: 1, panX: 0, panY: 0 };
+    viewRef.current = nextView;
+    setView(nextView);
+  }
 
   function pointFromEvent(event) {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -70,14 +114,20 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
     <div className="stage-frame">
       <div className="canvas-meta">
         <span><i className="live-dot" /> TRANSPARENT DOCUMENT</span>
-        <span>1600 × 1200 PX</span>
+        <div className="canvas-view-controls">
+          <span>1600 × 1200 PX</span>
+          <button type="button" onClick={resetZoom} title="Reset canvas zoom and position">
+            {Math.round(view.zoom * 100)}% <span>RESET</span>
+          </button>
+        </div>
       </div>
-      <div className="canvas-mat">
+      <div className="canvas-mat" ref={viewportRef}>
         <canvas
           ref={canvasRef}
           width={DOCUMENT_WIDTH}
           height={DOCUMENT_HEIGHT}
           className={`drawing-canvas ${activeTool === 'eraser' ? 'tool-eraser' : ''}`}
+          style={{ transform: `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})` }}
           aria-label="Drawing canvas"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -88,7 +138,7 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
       </div>
       <div className="canvas-footer">
         <span>CHISEL MARKER ENGINE</span>
-        <span>{activeTool === 'eraser' ? 'ERASER ACTIVE' : 'READY TO DRAW'}</span>
+        <span>CTRL + SCROLL TO ZOOM · DRAG TO DRAW</span>
       </div>
     </div>
   );
