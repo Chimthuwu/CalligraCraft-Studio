@@ -55,19 +55,24 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
   }
 
   function pointFromEvent(event) {
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0, pressure: 1 };
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0, pressure: 1 };
+    // Map from the visible, transformed canvas bounds back to the fixed document.
+    const localX = (event.clientX - rect.left) / rect.width;
+    const localY = (event.clientY - rect.top) / rect.height;
     return {
-      x: Math.max(0, Math.min(DOCUMENT_WIDTH, ((event.clientX - rect.left) / rect.width) * DOCUMENT_WIDTH)),
-      y: Math.max(0, Math.min(DOCUMENT_HEIGHT, ((event.clientY - rect.top) / rect.height) * DOCUMENT_HEIGHT)),
+      x: Math.max(0, Math.min(DOCUMENT_WIDTH, localX * DOCUMENT_WIDTH)),
+      y: Math.max(0, Math.min(DOCUMENT_HEIGHT, localY * DOCUMENT_HEIGHT)),
       pressure: event.pointerType === 'pen' && event.pressure > 0 ? event.pressure : 1,
     };
   }
 
   function handlePointerDown(event) {
-    if (event.button !== 0 || activePointer.current !== null) return;
+    if (event.button !== 0 || activePointer.current !== null || event.target !== canvasRef.current) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Capture on the stationary viewport, not the zoomed canvas.
+    viewportRef.current?.setPointerCapture(event.pointerId);
     activePointer.current = event.pointerId;
     const stroke = {
       id: `stroke-${Date.now()}-${Math.random().toString(16).slice(2)}`,
@@ -121,7 +126,15 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
           </button>
         </div>
       </div>
-      <div className="canvas-mat" ref={viewportRef}>
+      <div
+        className="canvas-mat"
+        ref={viewportRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishStroke}
+        onPointerCancel={finishStroke}
+        onLostPointerCapture={finishStroke}
+      >
         <canvas
           ref={canvasRef}
           width={DOCUMENT_WIDTH}
@@ -129,11 +142,6 @@ export default function CanvasStage({ canvasRef, strokes, onCommitStroke, brush,
           className={`drawing-canvas ${activeTool === 'eraser' ? 'tool-eraser' : ''}`}
           style={{ transform: `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})` }}
           aria-label="Drawing canvas"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={finishStroke}
-          onPointerCancel={finishStroke}
-          onLostPointerCapture={finishStroke}
         />
       </div>
       <div className="canvas-footer">
