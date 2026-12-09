@@ -76,8 +76,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .canvas-zone { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; padding: 26px clamp(20px, 5vw, 78px); overflow: hidden; background-color: #111618; background-image: radial-gradient(#2a3438 0.65px, transparent .65px); background-size: 17px 17px; }
 .stage-frame { width: min(100%, 1040px); max-height: 100%; display: flex; flex-direction: column; gap: 9px; }
 .canvas-meta, .canvas-footer { display: flex; justify-content: space-between; color: #758287; font-size: 8px; }
-.canvas-mat { width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid #596368; background-color: #f5f5f5; background-image: linear-gradient(45deg, #d9dddd 25%, transparent 25%), linear-gradient(-45deg, #d9dddd 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d9dddd 75%), linear-gradient(-45deg, transparent 75%, #d9dddd 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px; box-shadow: 0 18px 60px #0008; }
-.drawing-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.canvas-view-controls { display: flex; align-items: center; gap: 12px; }
+.canvas-view-controls button { padding: 3px 7px; border: 1px solid #39464a; background: #1a2225; color: #c4d0d1; font: 8px var(--mono); cursor: pointer; }
+.canvas-view-controls button span { margin-left: 5px; color: var(--accent); font-size: 7px; }
+.canvas-view-controls button:hover { border-color: var(--accent); }
+.canvas-mat { position: relative; width: 100%; aspect-ratio: 4 / 3; flex: 0 0 auto; overflow: hidden; overscroll-behavior: contain; touch-action: none; border: 1px solid #596368; background-color: #f5f5f5; background-image: linear-gradient(45deg, #d9dddd 25%, transparent 25%), linear-gradient(-45deg, #d9dddd 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d9dddd 75%), linear-gradient(-45deg, transparent 75%, #d9dddd 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px; box-shadow: 0 18px 60px #0008; }
+.drawing-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform-origin: 50% 50%; will-change: transform; touch-action: none; cursor: crosshair; }
 .drawing-canvas.tool-eraser { cursor: cell; }
 .canvas-footer { font-size: 8px; color: #647176; }
 .workspace-status { height: 31px; min-height: 31px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; border-top: 1px solid var(--line-soft); color: #637075; font-size: 8px; letter-spacing: .06em; }
