@@ -1,6 +1,10 @@
 export const DOCUMENT_WIDTH = 1600;
 export const DOCUMENT_HEIGHT = 1200;
 
+// Committed artwork is immutable between document edits, so cache the fully
+// composited scene for each stroke-array/effect combination.
+const sceneCache = new WeakMap();
+
 function boundsFor(points) {
   if (!points?.length) return { minX: 0, minY: 0, maxX: DOCUMENT_WIDTH, maxY: DOCUMENT_HEIGHT };
   return points.reduce((b, p) => ({
@@ -101,28 +105,30 @@ function makeGradient(ctx, stroke) {
   return result;
 }
 
-function renderOneStroke(targetCtx, stroke) {
-  if (!stroke.points?.length) return;
+function makeStrokeLayer(stroke) {
   const layer = document.createElement('canvas');
   layer.width = DOCUMENT_WIDTH;
   layer.height = DOCUMENT_HEIGHT;
   const ctx = layer.getContext('2d');
   stampPath(ctx, stroke);
 
-  if (stroke.tool === 'eraser') {
-    targetCtx.save();
-    targetCtx.globalCompositeOperation = 'destination-out';
-    targetCtx.drawImage(layer, 0, 0);
-    targetCtx.restore();
-    return;
+  if (stroke.tool !== 'eraser') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = makeGradient(ctx, stroke);
+    ctx.fillRect(0, 0, DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
+    ctx.restore();
   }
+  return layer;
+}
 
-  ctx.save();
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = makeGradient(ctx, stroke);
-  ctx.fillRect(0, 0, DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
-  ctx.restore();
+function renderOneStroke(targetCtx, stroke) {
+  if (!stroke.points?.length) return;
+  const layer = makeStrokeLayer(stroke);
+  targetCtx.save();
+  if (stroke.tool === 'eraser') targetCtx.globalCompositeOperation = 'destination-out';
   targetCtx.drawImage(layer, 0, 0);
+  targetCtx.restore();
 }
 
 function buildInkLayer(strokes) {
@@ -151,14 +157,51 @@ function paintOutline(ctx, inkLayer, outline) {
   ctx.drawImage(expanded, 0, 0);
 }
 
+function effectKey(effects) {
+  const outline = effects?.outline;
+  return outline?.enabled ? `outline:${outline.color}:${outline.width}` : 'outline:off';
+}
+
+function getCommittedScene(strokes, effects) {
+  let variants = sceneCache.get(strokes);
+  if (!variants) {
+    variants = new Map();
+    sceneCache.set(strokes, variants);
+  }
+  const key = effectKey(effects);
+  if (variants.has(key)) return variants.get(key);
+
+  const inkLayer = buildInkLayer(strokes);
+  const scene = document.createElement('canvas');
+  scene.width = DOCUMENT_WIDTH;
+  scene.height = DOCUMENT_HEIGHT;
+  const ctx = scene.getContext('2d');
+  if (effects?.outline?.enabled) paintOutline(ctx, inkLayer, effects.outline);
+  ctx.drawImage(inkLayer, 0, 0);
+  variants.set(key, scene);
+  return scene;
+}
+
 export function renderScene(canvas, strokes, activeStroke, effects) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+
   ctx.clearRect(0, 0, DOCUMENT_WIDTH, DOCUMENT_HEIGHT);
-  const inkLayer = buildInkLayer(activeStroke ? [...strokes, activeStroke] : strokes);
-  if (effects?.outline?.enabled) paintOutline(ctx, inkLayer, effects.outline);
-  ctx.drawImage(inkLayer, 0, 0);
+  const committedScene = getCommittedScene(strokes, effects);
+  ctx.drawImage(committedScene, 0, 0);
+
+  if (!activeStroke?.points?.length) return;
+  const activeLayer = makeStrokeLayer(activeStroke);
+  if (activeStroke.tool === 'eraser') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(activeLayer, 0, 0);
+    ctx.restore();
+    return;
+  }
+  if (effects?.outline?.enabled) paintOutline(ctx, activeLayer, effects.outline);
+  ctx.drawImage(activeLayer, 0, 0);
 }
 
 export function exportPng(canvas) {
